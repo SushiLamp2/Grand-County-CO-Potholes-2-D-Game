@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CYBER TRUCK</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            width: 100%;
+            height: 100%;
+            background-color: #0b0c10;
+            overflow: hidden;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            height: 100%;
+            max-height: 600px;
+            display: flex;
+            flex-direction: column;
+            background: #050508;
+            border: 4px solid #00ffcc;
+            box-shadow: 0 0 30px rgba(0, 255, 204, 0.3);
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            background: #23252f;
+            display: block;
+        }
+        /* HUD styling */
+        #hud {
+            position: absolute;
+            top: 15px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #00ffcc;
+            font-size: 13px;
+            font-weight: bold;
+            z-index: 10;
+        }
+        .hud-item {
+            background: rgba(13, 14, 21, 0.9);
+            padding: 6px 12px;
+            border-radius: 4px;
+            border: 1px solid #4f5d75;
+            pointer-events: none;
+        }
+        #pause-btn {
+            background: rgba(255, 170, 0, 0.9);
+            color: #11131a;
+            border: 1px solid #ffaa00;
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            pointer-events: auto;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        #pause-btn:active {
+            background: #00ffcc;
+            border-color: #00ffcc;
+        }
+        /* Custom UI Screens */
+        .screen-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(10, 11, 16, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            z-index: 30;
+            display: none;
+        }
+        .screen-overlay h2 {
+            font-size: 28px;
+            margin-bottom: 15px;
+            text-shadow: 0 0 10px rgba(0, 255, 204, 0.5);
+        }
+        .screen-overlay p {
+            color: #c5a3ff;
+            font-size: 14px;
+            max-width: 80%;
+            line-height: 1.6;
+            margin-bottom: 25px;
+        }
+        .action-btn {
+            background: #00ffcc;
+            border: none;
+            color: #11131a;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 16px;
+            font-weight: bold;
+            padding: 12px 28px;
+            cursor: pointer;
+            border-radius: 6px;
+            box-shadow: 0 4px 15px rgba(0, 255, 204, 0.4);
+        }
+        .action-btn:active {
+            transform: scale(0.95);
+        }
+        #level-up-screen h2 { color: #00ffcc; text-shadow: 0 0 10px rgba(0, 255, 204, 0.5); }
+        #game-over-screen h2 { color: #ff3333; text-shadow: 0 0 10px rgba(255, 51, 51, 0.5); }
+        #crash-screen h2 { color: #ffaa00; text-shadow: 0 0 10px rgba(255, 170, 0, 0.5); }
+        #pause-screen h2 { color: #ffaa00; text-shadow: 0 0 10px rgba(255, 170, 0, 0.5); }
+
+        /* Touch controller */
+        #controls-overlay {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: grid;
+            grid-template-columns: repeat(3, 65px);
+            grid-template-rows: repeat(2, 65px);
+            gap: 12px;
+            opacity: 0.85;
+            z-index: 10;
+        }
+        .dpad-btn {
+            background: rgba(31, 34, 46, 0.9);
+            border: 2px solid #00ffcc;
+            color: #00ffcc;
+            font-size: 26px;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .dpad-btn:active {
+            background: #00ffcc;
+            color: #11131a;
+        }
+        #btn-up { grid-column: 2; grid-row: 1; }
+        #btn-left { grid-column: 1; grid-row: 2; }
+        #btn-down { grid-column: 2; grid-row: 2; }
+        #btn-right { grid-column: 3; grid-row: 2; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <!-- HUD -->
+        <div id="hud">
+            <div class="hud-item" id="cash-display">BANK: $45.00</div>
+            <button id="pause-btn" onclick="togglePause()">PAUSE</button>
+            <div class="hud-item" id="level-display">LEVEL: 1</div>
+        </div>
+        
+        <!-- Level Up Screen -->
+        <div id="level-up-screen" class="screen-overlay">
+            <h2 id="lvl-title">PAYDAY REACHED!</h2>
+            <p id="lvl-desc">You survived Level 1! Your deposit cleared. Are you ready for Level 2?</p>
+            <button class="action-btn" id="lvl-btn" onclick="advanceLevel()">START LEVEL 2</button>
+        </div>
+
+        <!-- Pause Screen -->
+        <div id="pause-screen" class="screen-overlay">
+            <h2>COMMUTE PAUSED</h2>
+            <p>Traffic is at a standstill. Breathe in the clean mountain air while you wait.</p>
+            <button class="action-btn" onclick="togglePause()">RESUME</button>
+        </div>
+
+        <!-- Crash Notification Screen -->
+        <div id="crash-screen" class="screen-overlay">
+            <h2 id="crash-title">COLLISION!</h2>
+            <p id="crash-desc">You hit something on the bypass road.</p>
+            <button class="action-btn" onclick="closeCrashScreen()">KEEP DRIVING</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="screen-overlay">
+            <h2 id="fail-title">YOU ARE BROKE!</h2>
+            <p id="fail-desc">Towing fees, groceries, and front-end realignments took your entire bank balance. Your commute ends here.</p>
+            <button class="action-btn" onclick="restartGame()">RESTART</button>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+        
+        <!-- Mobile touch inputs -->
+        <div id="controls-overlay">
+            <div class="dpad-btn" id="btn-up">↑</div>
+            <div class="dpad-btn" id="btn-left">←</div>
+            <div class="dpad-btn" id="btn-down">↓</div>
+            <div class="dpad-btn" id="btn-right">→</div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const cashDisplay = document.getElementById('cash-display');
+        const levelDisplay = document.getElementById('level-display');
+        const levelUpScreen = document.getElementById('level-up-screen');
+        const lvlTitle = document.getElementById('lvl-title');
+        const lvlDesc = document.getElementById('lvl-desc');
+        const lvlBtn = document.getElementById('lvl-btn');
+        const pauseScreen = document.getElementById('pause-screen');
+        const crashScreen = document.getElementById('crash-screen');
+        const crashTitle = document.getElementById('crash-title');
+        const crashDesc = document.getElementById('crash-desc');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const failTitle = document.getElementById('fail-title');
+        const failDesc = document.getElementById('fail-desc');
+
+        const VIEW_SIZE = 600;
+        canvas.width = VIEW_SIZE;
+        canvas.height = VIEW_SIZE;
+
+        // Grid Mapping
+        const GRID_Y = 60; 
+        const GRID_X = 40; 
+
+        // Game Metrics
+        let cash = 45.00;
+        let currentLevel = 1;
+        let gameOver = false;
+        let gamePaused = false;
+        let gameSpeedMultiplier = 1.0;
+        let particleSystem = [];
+
+        // Player (Battered car, straight vertical orientation)
+        let player = {
+            gridX: 7, 
+            gridY: 9, 
+            width: 24,  
+            height: 32, 
+            isVaped: false,
+            vapeTime: 0
+        };
+
+        // Static visual elements: Giant crater bomb-strike potholes
+        const POTHOLES = [
+            { x: 140, y: 495, r: 24, seed: Math.random() },
+            { x: 420, y: 435, r: 28, seed: Math.random() },
+            { x: 200, y: 315, r: 26, seed: Math.random() },
+            { x: 380, y: 255, r: 32, seed: Math.random() },
+            { x: 110, y: 195, r: 25, seed: Math.random() }
+        ];
+
+        // Forest side border coordinates for scenery
+        const TREES = [
+            { x: 15, y: 70 }, { x: 570, y: 100 },
+            { x: 20, y: 210 }, { x: 565, y: 250 },
+            { x: 10, y: 380 }, { x: 575, y: 430 },
+            { x: 25, y: 500 }, { x: 560, y: 530 }
+        ];
+
+        // Decoupled Lane Specifications
+        const LANE_SPECS = [
+            { y: 480, baseSpeed: -0.8, gap: 280, count: 2 }, 
+            { y: 420, baseSpeed: 1.1,  gap: 250, count: 2 }, 
+            { y: 360, baseSpeed: 1.7,  gap: 210, count: 3 }, 
+            { y: 300, baseSpeed: -2.3, gap: 190, count: 3 }, 
+            { y: 240, baseSpeed: 1.8,  gap: 180, count: 3 }, 
+            { y: 180, baseSpeed: -0.9, gap: 280, count: 2 }  
+        ];
+
+        // Full dynamic pool of all 15 object variables
+        const HAZARD_TYPES = [
+            "suv", "cart", "cyber", "gondola", "monkey", 
+            "tourist", "moose", "subaru", "gasman", "groceryman", 
+            "drunk", "rental", "sprinter", "ebike", "snowplow"
+        ];
+
+        let obstacles = [];
+
+        function initObstacles() {
+            obstacles = [];
+            LANE_SPECS.forEach((lane) => {
+                for (let i = 0; i < lane.count; i++) {
+                    let randomType = HAZARD_TYPES[Math.floor(Math.random() * HAZARD_TYPES.length)];
+                    
+                    obstacles.push({
+                        x: i * lane.gap + (Math.random() * 40),
+                        y: lane.y + 14,
+                        width: randomType === "cyber" ? 52 : (randomType === "suv" || randomType === "sprinter" || randomType === "snowplow" ? 48 : (randomType === "moose" ? 40 : 32)),
+                        height: 32,
+                        speed: lane.baseSpeed,
+                        baseSpeed: lane.baseSpeed,
+                        type: randomType,
+                        brakeTimer: randomType === "cyber" ? Math.random() * 100 + 40 : 0,
+                        isBraking: false,
+                        monkeyWave: Math.random() * 10,
+                        gondolaSway: Math.random() * Math.PI,
+                        spinAngle: 0,
+                        drunkSway: Math.random() * Math.PI,
+                        plowAngle: 0
+                    });
+                }
+            });
+        }
+
+        let vape = {
+            x: 120,
+            y: 135,
+            width: 20,
+            height: 20,
+            active: true
+        };
+
+        function spawnParticles(x, y, color, amount) {
+            for (let i = 0; i < amount; i++) {
+                particleSystem.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    radius: Math.random() * 4 + 1,
+                    alpha: 1,
+                    color: color
+                });
+            }
+        }
+
+        function hop(dir) {
+            if (gameOver || gamePaused) return;
+
+            let pX = player.gridX * GRID_X + 20;
+            let pY = player.gridY * GRID_Y + 30;
+            spawnParticles(pX, pY, "#7d8570", 3); // Dust trail
+
+            let moveAmount = player.isVaped ? 2 : 1; 
+
+            if (dir === 'up') player.gridY -= moveAmount;
+            if (dir === 'down') player.gridY += moveAmount;
+            if (dir === 'left') player.gridX -= moveAmount;
+            if (dir === 'right') player.gridX += moveAmount;
+
+            if (player.gridX < 0) player.gridX = 0;
+            if (player.gridX > 14) player.gridX = 14;
+            if (player.gridY > 9) player.gridY = 9;
+
+            if (player.gridY <= 1) {
+                if (currentLevel < 3) {
+                    triggerLevelUp();
+                } else {
+                    triggerVictory();
+                }
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'p' || e.key === 'P') {
+                togglePause();
+            }
+            if (e.key === 'w' || e.key === 'ArrowUp') hop('up');
+            if (e.key === 's' || e.key === 'ArrowDown') hop('down');
+            if (e.key === 'a' || e.key === 'ArrowLeft') hop('left');
+            if (e.key === 'd' || e.key === 'ArrowRight') hop('right');
+        });
+
+        function bindTouch(id, dir) {
+            const btn = document.getElementById(id);
+            btn.addEventListener('touchstart', (e) => { e.preventDefault(); hop(dir); });
+            btn.addEventListener('mousedown', (e) => { e.preventDefault(); hop(dir); });
+        }
+        bindTouch('btn-up', 'up');
+        bindTouch('btn-down', 'down');
+        bindTouch('btn-left', 'left');
+        bindTouch('btn-right', 'right');
+
+        function togglePause() {
+            if (gameOver) return;
+            gamePaused = !gamePaused;
+            if (gamePaused) {
+                pauseScreen.style.display = "flex";
+            } else {
+                pauseScreen.style.display = "none";
+            }
+        }
+
+        function triggerLevelUp() {
+            gamePaused = true;
+            cash += 50.00;
+            cashDisplay.innerText = `BANK: $${cash.toFixed(2)}`;
+            
+            if (currentLevel === 1) {
+                lvlTitle.innerText = "PAYDAY REACHED!";
+                lvlDesc.innerText = "You survived Level 1! Your direct deposit cleared, but now Berthoud Pass is hitting a complete blizzard freeze. Ready for Level 2?";
+                lvlBtn.innerText = "START LEVEL 2";
+            } else if (currentLevel === 2) {
+                lvlTitle.innerText = "PAYDAY REACHED!";
+                lvlDesc.innerText = "Unbelievable! You conquered the blizzard! Your direct deposit cleared, but now you have to navigate the EISENHOWER TUNNEL GRIDLOCK at +50% difficulty! Watch out for the Gas Man!";
+                lvlBtn.innerText = "START LEVEL 3";
+            }
+            levelUpScreen.style.display = "flex";
+        }
+
+        function advanceLevel() {
+            levelUpScreen.style.display = "none";
+            currentLevel++;
+            if (currentLevel === 2) {
+                gameSpeedMultiplier = 1.4; 
+            } else if (currentLevel === 3) {
+                gameSpeedMultiplier = 2.1; 
+            }
+            levelDisplay.innerText = `LEVEL: ${currentLevel}`;
+            gamePaused = false;
+            resetPlayer();
+            vape.x = Math.random() * (VIEW_SIZE - 100) + 50;
+            vape.active = true;
+            initObstacles(); 
+        }
+
+        function triggerVictory() {
+            gamePaused = true;
+            cash += 150.00;
+            cashDisplay.innerText = `BANK: $${cash.toFixed(2)}`;
+            failTitle.innerText = "EISENHOWER CHAMPION!";
+            failTitle.style.color = "#00ffcc";
+            failDesc.innerText = `VICTORY! You conquered all three levels of mountain traffic and saved $${cash.toFixed(2)}! Not even the Gas Man or the Grocery Man could break you!`;
+            gameOverScreen.style.display = "flex";
+        }
+
+        function triggerCrash(lossAmount, gameEndingType, hazardName, message) {
+            spawnParticles(player.gridX * GRID_X + 20, player.gridY * GRID_Y + 30, "#ff3300", 25);
+            cash -= lossAmount;
+            if (cash < 0) cash = 0;
+            cashDisplay.innerText = `BANK: $${cash.toFixed(2)}`;
+
+            let wasVaped = player.isVaped;
+            resetPlayer();
+
+            // Special Rehab Ending
+            if (gameEndingType === "REHAB" || wasVaped) {
+                gameEndingType = "REHAB";
+                gameOver = true;
+                failTitle.innerText = "GO TO REHAB!";
+                failTitle.style.color = "#a8ff00";
+                failDesc.innerText = `Monkey business and vape clouds triggered an intervention. Mandatory stay at a luxury mountain retreat applied.`;
+                gameOverScreen.style.display = "flex";
+                return;
+            }
+
+            if (cash <= 0 || gameEndingType === "EVICTED" || gameEndingType === "PRICED OUT" || gameEndingType === "JAIL") {
+                gameOver = true;
+                
+                if (gameEndingType === "PRICED OUT") {
+                    failTitle.innerText = "PRICED OUT!";
+                    failTitle.style.color = "#ff8800";
+                    failDesc.innerText = `Scratched a multimillionaire's luxury toy. Insurance premiums multiplied. Moving to Nebraska.`;
+                } else if (gameEndingType === "JAIL") {
+                    failTitle.innerText = "GO TO JAIL!";
+                    failTitle.style.color = "#ffff00";
+                    failDesc.innerText = `Arrested for vape-distracted driving. At least the jail cell is insulated, unlike your shared basement rental.`;
+                } else if (gameEndingType === "EVICTED") {
+                    failTitle.innerText = "GET EVICTED!";
+                    failTitle.style.color = "#ff55ff";
+                    failDesc.innerText = `Towing fees ate your rent money. Landlord immediately changed the locks to list your room on Airbnb for $400/night.`;
+                } else {
+                    failTitle.innerText = "GO BROKE!";
+                    failTitle.style.color = "#ff3333";
+                    failDesc.innerText = `Corporate price-gouging and roadside repairs swallowed your remaining dollars. You've been crushed by gentrification.`;
+                }
+                gameOverScreen.style.display = "flex";
+            } else {
+                gamePaused = true;
+                crashTitle.innerText = `${hazardName.toUpperCase()} IMPACT!`;
+                crashDesc.innerText = `${message} Wallet adjusted (-$${lossAmount.toFixed(2)}).`;
+                crashScreen.style.display = "flex";
+            }
+        }
+
+        function closeCrashScreen() {
+            crashScreen.style.display = "none";
+            gamePaused = false;
+        }
+
+        function resetPlayer() {
+            player.gridX = 7;
+            player.gridY = 9;
+            player.isVaped = false;
+        }
+
+        function restartGame() {
+            gameOverScreen.style.display = "none";
+            crashScreen.style.display = "none";
+            cash = 45.00;
+            currentLevel = 1;
+            gameSpeedMultiplier = 1.0;
+            levelDisplay.innerText = `LEVEL: 1`;
+            gameOver = false;
+            gamePaused = false;
+            resetPlayer();
+            initObstacles();
+            vape.active = true;
+            cashDisplay.innerText = `BANK: $${cash.toFixed(2)}`;
+        }
+
+        function checkCollisions() {
+            let pRect = {
+                x: player.gridX * GRID_X + 8,
+                y: player.gridY * GRID_Y + 14,
+                width: player.width,
+                height: player.height
+            };
+
+            // Exploded Jagged Fractal Potholes
+            POTHOLES.forEach((pot) => {
+                let px = pRect.x + pRect.width/2;
+                let py = pRect.y + pRect.height/2;
+                let distToPot = Math.sqrt((px - pot.x)**2 + (py - pot.y)**2);
+                if (distToPot < pot.r - 8) {
+                    triggerCrash(12.00, "BROKE", "Bomb Pothole", "Cratered out! Town road repairs were ignored to fund golf course landscaping.");
+                }
+            });
+
+            // Active Obstacle checks
+            obstacles.forEach((obs) => {
+                let oRect = { x: obs.x, y: obs.y, width: obs.width, height: obs.height };
+
+                if (pRect.x < oRect.x + oRect.width &&
+                    pRect.x + pRect.width > oRect.x &&
+                    pRect.y < oRect.y + oRect.height &&
+                    pRect.y + pRect.height > oRect.y) {
+                    
+                    if (obs.type === "cart") {
+                        triggerCrash(15.00, "BROKE", "Safeway Cart", "You just got robbed by high-altitude corporate grocery markups.");
+                    } else if (obs.type === "cyber") {
+                        triggerCrash(20.00, "PRICED OUT", "Cybertruck", "Brake-checked by a remote-tech transplant who moved here three months ago.");
+                    } else if (obs.type === "monkey") {
+                        triggerCrash(10.00, "REHAB", "Drugged Monkey", "Drugged monkey threw a bike wheel. Sheriff smells a rehabilitation sentence.");
+                    } else if (obs.type === "gondola") {
+                        triggerCrash(25.00, "EVICTED", "Gondola", "Luxury infrastructure snapped. Corporate lawyers already denied liability.");
+                    } else if (obs.type === "suv") {
+                        triggerCrash(15.00, "PRICED OUT", "Ski SUV", "T-boned a second-home owner with Texas plates blocking the entire intersection.");
+                    } else if (obs.type === "moose") {
+                        triggerCrash(25.00, "BROKE", "Moose", "Hit a solid moose. The only local left who doesn't care about property values.");
+                    } else if (obs.type === "subaru") {
+                        triggerCrash(15.00, "BROKE", "Bald-Tired Subaru", "Local spinning out on completely bald tires while looking for a dropped vape.");
+                    } else if (obs.type === "gasman") {
+                        triggerCrash(18.00, "BROKE", "Gas Man", "Gas Man fuel surcharge. Pumping your wallet completely dry.");
+                    } else if (obs.type === "groceryman") {
+                        triggerCrash(22.00, "BROKE", "Grocery Man", "Grocery Man markup. Eggs are officially an investment asset for trust-funders.");
+                    } else if (obs.type === "drunk") {
+                        triggerCrash(0.00, "JAIL", "Drunk local", "Struck a staggering local. Zero street lamps installed in worker housing zones.");
+                    } else if (obs.type === "rental") {
+                        triggerCrash(30.00, "PRICED OUT", "Flat-Lander", "Flat-lander panicked at a snowflake and swerved into your lane.");
+                    } else if (obs.type === "sprinter") {
+                        triggerCrash(15.00, "EVICTED", "#VanLife Sprinter", "Hit a $150k influencer van parked horizontally across employee parking spaces.");
+                    } else if (obs.type === "ebike") {
+                        triggerCrash(10.00, "BROKE", "E-Bike Kid", "Swerved for a trust-fund kid doing 45mph up a walking trail on an e-bike.");
+                    } else if (obs.type === "snowplow") {
+                        triggerCrash(25.00, "EVICTED", "Snowplow", "Windshield shattered by public clearing. Good luck paying the county repair bill.");
+                    } else {
+                        triggerCrash(10.00, "BROKE", "Tourist", "Tourist stopped dead on the asphalt to film a standard pine tree.");
+                    }
+                }
+            });
+
+            if (vape.active) {
+                let vRect = { x: vape.x, y: vape.y, width: vape.width, height: vape.height };
+                if (pRect.x < vRect.x + vRect.width &&
+                    pRect.x + pRect.width > vRect.x &&
+                    pRect.y < vRect.y + vRect.height &&
+                    pRect.y + pRect.height > vRect.y) {
+                    vape.active = false;
+                    player.isVaped = true;
+                    player.vapeTime = 180; 
+                    spawnParticles(vape.x + 10, vape.y + 10, "#00ffcc", 15);
+                }
+            }
+        }
+
+        function update() {
+            if (gameOver || gamePaused) return;
+
+            if (player.isVaped) {
+                player.vapeTime--;
+                if (player.vapeTime <= 0) player.isVaped = false;
+                spawnParticles(player.gridX * GRID_X + 20, player.gridY * GRID_Y + 40, "#00ffcc", 1);
+            }
+
+            obstacles.forEach((obs) => {
+                if (obs.type === "cyber") {
+                    obs.brakeTimer--;
+                    if (obs.brakeTimer <= 0) {
+                        obs.isBraking = !obs.isBraking;
+                        obs.brakeTimer = obs.isBraking ? Math.random() * 60 + 20 : Math.random() * 150 + 60;
+                    }
+                    obs.speed = obs.isBraking ? obs.baseSpeed * 0.1 : obs.baseSpeed;
+                }
+
+                if (obs.type === "monkey") {
+                    obs.monkeyWave += (currentLevel === 3 ? 0.22 : (currentLevel === 2 ? 0.15 : 0.08)); 
+                    obs.y = 240 + 14 + Math.sin(obs.monkeyWave) * 12;
+                }
+
+                if (obs.type === "gondola") obs.gondolaSway += 0.05;
+                if (obs.type === "subaru") obs.spinAngle += 0.12; 
+                if (obs.type === "drunk") {
+                    obs.drunkSway += 0.08;
+                    obs.y = 180 + 14 + Math.sin(obs.drunkSway) * 15;
+                }
+                if (obs.type === "snowplow") obs.plowAngle += 0.05;
+
+                obs.x += obs.speed * gameSpeedMultiplier;
+
+                if (obs.speed > 0 && obs.x > VIEW_SIZE) obs.x = -obs.width;
+                else if (obs.speed < 0 && obs.x < -obs.width) obs.x = VIEW_SIZE;
+            });
+
+            for (let i = particleSystem.length - 1; i >= 0; i--) {
+                let p = particleSystem[i];
+                p.x += p.vx; p.y += p.vy; p.alpha -= 0.02;
+                if (p.alpha <= 0) particleSystem.splice(i, 1);
+            }
+
+            checkCollisions();
+        }
+
+        // SCENERY DRAWING
+        function drawScenery() {
+            ctx.fillStyle = currentLevel === 3 ? "#3e1f0e" : (currentLevel === 2 ? "#1e2e3d" : "#2f3e46");
+            ctx.beginPath();
+            ctx.moveTo(0, 80); ctx.lineTo(100, 30); ctx.lineTo(220, 80); ctx.lineTo(340, 20); ctx.lineTo(460, 80); ctx.lineTo(600, 40); ctx.lineTo(600, 80); ctx.lineTo(0, 80);
+            ctx.fill();
+
+            TREES.forEach((tree) => {
+                ctx.fillStyle = currentLevel === 3 ? "#1c1410" : (currentLevel === 2 ? "#0e1e24" : "#1a3a2a");
+                ctx.beginPath(); ctx.moveTo(tree.x, tree.y - 15); ctx.lineTo(tree.x - 10, tree.y + 10); ctx.lineTo(tree.x + 10, tree.y + 10); ctx.closePath(); ctx.fill();
+                ctx.fillRect(tree.x - 2, tree.y + 10, 4, 6);
+            });
+
+            // Exploded Jagged Fractal Potholes
+            POTHOLES.forEach((pot) => {
+                ctx.save();
+                ctx.fillStyle = "rgba(10, 10, 15, 0.85)";
+                ctx.beginPath();
+                for (let angle = 0; angle < Math.PI * 2; angle += 0.3) {
+                    let offset = Math.sin(angle * 10 + pot.seed * 5) * 4;
+                    ctx.lineTo(pot.x + Math.cos(angle) * (pot.r + offset), pot.y + Math.sin(angle) * (pot.r + offset));
+                }
+                ctx.closePath(); ctx.fill();
+
+                ctx.strokeStyle = "#411411"; ctx.lineWidth = 3; ctx.beginPath();
+                for (let angle = 0; angle < Math.PI * 2; angle += 0.4) {
+                    let offset = Math.cos(angle * 6 + pot.seed) * 2;
+                    ctx.lineTo(pot.x + Math.cos(angle) * (pot.r - 8 + offset), pot.y + Math.sin(angle) * (pot.r - 8 + offset));
+                }
+                ctx.closePath(); ctx.stroke();
+                ctx.restore();
+            });
+        }
+
+        // FULL VECTOR DRAW CHASSIS BLOCK
+        function drawPlayer(x, y) {
+            ctx.save();
+            ctx.fillStyle = player.isVaped ? "#00ffcc" : "#e06666"; ctx.fillRect(x + 3, y + 2, 18, 28); 
+            ctx.fillStyle = "#8e3333"; ctx.fillRect(x + 3, y + 6, 4, 12); ctx.fillRect(x + 17, y + 6, 4, 12);
+            ctx.fillStyle = "#a2d2ff"; ctx.fillRect(x + 5, y + 19, 14, 5);
+            ctx.fillStyle = "#1b1c22"; ctx.fillRect(x, y + 4, 3, 6); ctx.fillRect(x + 21, y + 4, 3, 6); ctx.fillRect(x, y + 20, 3, 6); ctx.fillRect(x + 21, y + 20, 3, 6);
+            ctx.fillStyle = "#fffdf0"; ctx.fillRect(x + 5, y, 3, 2); ctx.fillRect(x + 16, y, 3, 2);
+            ctx.fillStyle = "rgba(0, 255, 204, 0.12)"; ctx.beginPath(); ctx.moveTo(x + 5, y); ctx.lineTo(x - 20, y - 60); ctx.lineTo(x + 44, y - 60); ctx.lineTo(x + 19, y); ctx.closePath(); ctx.fill();
+            ctx.restore();
+        }
+
+        function drawCart(x, y, w, h) {
+            ctx.save(); ctx.fillStyle = "#ff2a2a"; ctx.fillRect(x + 4, y + 2, 28, 16);
+            ctx.fillStyle = "#d3d3d3"; ctx.fillRect(x + 8, y + 5, 20, 2); ctx.fillRect(x + 8, y + 9, 20, 2);
+            ctx.fillStyle = "#3a3a3c"; ctx.beginPath(); ctx.arc(x + 8, y + 22, 5, 0, Math.PI * 2); ctx.arc(x + 28, y + 22, 5, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        }
+
+        function drawCybertruck(x, y, w, h, isBraking) {
+            ctx.save();
+            ctx.fillStyle = "#ced4da"; ctx.beginPath(); ctx.moveTo(x, y + 24); ctx.lineTo(x + w * 0.45, y + 2); ctx.lineTo(x + w * 0.8, y + 4); ctx.lineTo(x + w, y + 24); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = "#212529"; ctx.beginPath(); ctx.moveTo(x + 12, y + 14); ctx.lineTo(x + w * 0.45, y + 5); ctx.lineTo(x + w * 0.7, y + 7); ctx.lineTo(x + w - 16, y + 14); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = isBraking ? "#ff004c" : "#6c0018"; ctx.fillRect(x + 2, y + 12, 5, 8);
+            ctx.restore();
+        }
+
+        function drawGondola(x, y, w, h, sway) {
+            ctx.strokeStyle = "#444"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, y + 4); ctx.lineTo(VIEW_SIZE, y + 4); ctx.stroke();
+            ctx.save(); ctx.translate(x + w/2, y + 4); ctx.rotate(Math.sin(sway) * 0.16);
+            ctx.strokeStyle = "#adb5bd"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 12); ctx.stroke();
+            ctx.fillStyle = "#e63946"; ctx.fillRect(-w/2, 12, w, 18);
+            ctx.fillStyle = "#3a0ca3"; ctx.fillRect(-w/2 + 4, 15, w - 8, 6); ctx.restore();
+        }
+
+        function drawMonkey(x, y, w, h) {
+            ctx.save();
+            ctx.fillStyle = "#704c38"; ctx.beginPath(); ctx.arc(x + w/2, y + 16, 9, 0, Math.PI * 2); ctx.arc(x + w/2, y + 7, 6, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "#ffdab9"; ctx.beginPath(); ctx.arc(x + w/2, y + 8, 4, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = "#343a40"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x + w/2, y - 2, 8, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawSUV(x, y, w, h) {
+            ctx.save(); ctx.fillStyle = "#1d3557"; ctx.fillRect(x, y + 4, w, h - 8);
+            ctx.fillStyle = "#212529"; ctx.fillRect(x + 8, y + 6, 12, 12); ctx.fillRect(x + 22, y + 6, 12, 12);
+            ctx.fillStyle = "#f1faee"; ctx.fillRect(x + 6, y + 1, 32, 3); ctx.restore();
+        }
+
+        function drawTourist(x, y, w, h) {
+            ctx.save(); ctx.fillStyle = "#fcbf49"; ctx.beginPath(); ctx.moveTo(x + 10, y + 26); ctx.lineTo(x + 18, y + 8); ctx.lineTo(x + 26, y + 26); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = "#ffdbac"; ctx.beginPath(); ctx.arc(x + 18, y + 6, 5, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        }
+
+        function drawMoose(x, y, w, h) {
+            ctx.save(); ctx.fillStyle = "#5c4033"; ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
+            ctx.fillStyle = "#d2b48c"; ctx.fillRect(x, y, 6, 10); ctx.fillRect(x + w - 6, y, 6, 10); ctx.fillRect(x, y + 6, w, 2);
+            ctx.fillStyle = "#4a3329"; ctx.fillRect(x + w/2 - 4, y + h - 6, 8, 4); ctx.restore();
+        }
+
+        function drawSubaru(x, y, w, h, spinAngle) {
+            ctx.save(); ctx.translate(x + w/2, y + h/2); ctx.rotate(spinAngle); 
+            ctx.fillStyle = "#0055ff"; ctx.fillRect(-w/2, -h/2, w, h);
+            ctx.fillStyle = "#000"; ctx.fillRect(-w/4, -h/3, w/2, h/6);
+            ctx.fillStyle = "#ffcc00"; ctx.fillRect(-w/2 - 2, -h/4, 2, 6); ctx.fillRect(w/2, -h/4, 2, 6);
+            ctx.restore();
+        }
+
+        function drawGasMan(x, y, w, h) {
+            ctx.save(); ctx.fillStyle = "#fcbf49"; ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
+            ctx.fillStyle = "#000"; ctx.fillRect(x + 8, y + 8, w - 16, 6);
+            ctx.fillStyle = "#d62828"; ctx.fillRect(x + w - 6, y + 10, 4, 12); ctx.restore();
+        }
+
+        function drawGroceryMan(x, y, w, h) {
+            ctx.save(); ctx.fillStyle = "#d62828"; ctx.fillRect(x + 6, y + 4, w - 12, h - 8);
+            ctx.strokeStyle = "#f77f00"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x + w/2, y + 4, 4, Math.PI, 0); ctx.stroke();
+            ctx.restore();
+        }
+
+        function drawDrunk(x, y, w, h) {
+            ctx.save(); ctx.fillStyle = "#d62828"; ctx.fillRect(x + 6, y + 8, w - 12, h - 14);
+            ctx.fillStyle = "#ffdbac"; ctx.beginPath(); ctx.arc(x + w/2, y + 6, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+        }
+
+        function drawRental(x, y, w, h) {
+            ctx.save(); ctx.fillStyle = "#f77f00"; ctx.fillRect(x + 4, y + 2, w - 8, h - 4);
+            ctx.fillStyle = "#111"; ctx.fillRect(x + 6, y + 10, w - 12, h - 20); ctx.restore();
+        }
+
+        function drawSprinter(x, y, w, h) {
+            ctx.save(); ctx.fillStyle = "#e5e5e5"; ctx.fillRect(x + 4, y + 2, w - 8, h - 4);
+            ctx.fillStyle = "#111"; ctx.fillRect(x + 8, y + 6, w - 16, 5); ctx.restore();
+        }
+
+        function drawEBike(x, y, w, h) {
+            ctx.save(); ctx.strokeStyle = "#39ff14"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + w/2 - 8, y + h/2); ctx.lineTo(x + w/2 + 8, y + h/2); ctx.stroke();
+            ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(x + w/2 - 8, y + h/2, 4, 0, Math.PI*2); ctx.arc(x + w/2 + 8, y + h/2, 4, 0, Math.PI*2); ctx.fill(); ctx.restore();
+        }
+
+        function drawSnowplow(x, y, w, h) {
+            ctx.save(); ctx.fillStyle = "#fca311"; ctx.fillRect(x + 8, y + 4, w - 16, h - 8);
+            ctx.fillStyle = "#a5a5a5"; ctx.beginPath(); ctx.moveTo(x + 2, y + 10); ctx.lineTo(x + 8, y + 2); ctx.lineTo(x + 8, y + h - 2); ctx.lineTo(x + 2, y + h - 10); ctx.closePath(); ctx.fill(); ctx.restore();
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            let safeAreaColor = currentLevel === 3 ? "#241611" : (currentLevel === 2 ? "#162535" : "#283618");
+            let goalAreaColor = currentLevel === 3 ? "#331611" : (currentLevel === 2 ? "#112e34" : "#14362a");
+            let roadColor = currentLevel === 3 ? "#1f1814" : (currentLevel === 2 ? "#141d26" : "#43281c"); 
+
+            ctx.fillStyle = safeAreaColor;
+            ctx.fillRect(0, 540, VIEW_SIZE, 60);
+
+            ctx.fillStyle = "#1f2421"; 
+            ctx.fillRect(0, 120, VIEW_SIZE, 60);
+
+            ctx.fillStyle = goalAreaColor;
+            ctx.fillRect(0, 0, VIEW_SIZE, 60);
+
+            ctx.strokeStyle = "#00ffcc";
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(0, 60);
+            ctx.lineTo(VIEW_SIZE, 60);
+            ctx.stroke();
+
+            LANE_SPECS.forEach((lane) => {
+                ctx.fillStyle = roadColor;
+                ctx.fillRect(0, lane.y, VIEW_SIZE, GRID_Y);
+            });
+
+            drawScenery();
+
+            if (vape.active) {
+                ctx.fillStyle = "#00ffcc";
+                ctx.beginPath();
+                ctx.arc(vape.x + 10, vape.y + 10, 9, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = "#fff";
+                ctx.font = "10px Arial";
+                ctx.fillText("💨", vape.x + 3, vape.y + 13);
+            }
+
+            obstacles.forEach((obs) => {
+                if (obs.type === "cart") drawCart(obs.x, obs.y, obs.width, obs.height);
+                else if (obs.type === "cyber") drawCybertruck(obs.x, obs.y, obs.width, obs.height, obs.isBraking);
+                else if (obs.type === "gondola") drawGondola(obs.x, obs.y, obs.width, obs.height, obs.gondolaSway);
+                else if (obs.type === "monkey") drawMonkey(obs.x, obs.y, obs.width, obs.height);
+                else if (obs.type === "suv") drawSUV(obs.x, obs.y, obs.width, obs.height);
+                else if (obs.type === "tourist") drawTourist(obs.x, obs.y, obs.width, obs.height);
+                else if (obs.type === "moose") drawMoose(obs.x, obs.y, obs.width, obs.height);
+                else if (obs.type === "subaru") drawSubaru(obs.x, obs.y, obs.width, obs.height, obs.spinAngle);
+                else if (obs.type === "gasman") drawGasMan(obs.x, obs.y, obs.width, obs.height);
+                else if (obs.type === "groceryman") drawGroceryMan(obs.x, obs.y, obs.width, obs.height);
+                else if (obs.type === "drunk") drawDrunk(obs.x, obs.y, obs.width, obs.height);
+                else if (obs.type === "rental") drawRental(obs.x, obs.y, obs.width, obs.height);
+                else if (obs.type === "sprinter") drawSprinter(obs.x, obs.y, obs.width, obs.height);
+                else if (obs.type === "ebike") drawEBike(obs.x, obs.y, obs.width, obs.height);
+                else if (obs.type === "snowplow") drawSnowplow(obs.x, obs.y, obs.width, obs.height);
+            });
+
+            particleSystem.forEach((p) => {
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            let px = player.gridX * GRID_X + 8;
+            let py = player.gridY * GRID_Y + 14;
+            drawPlayer(px, py);
+        }
+
+        function loop() {
+            update();
+            render();
+            requestAnimationFrame(loop);
+        }
+
+        window.addEventListener('load', () => {
+            initObstacles();
+            loop();
+        });
+    </script>
+</body>
+</html>
